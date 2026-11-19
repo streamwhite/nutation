@@ -10,11 +10,13 @@ import { RETRYABLE_HTTP_STATUSES } from '@/shared/constants';
 import { API_KEY_MISSING_MESSAGE } from '@/shared/api-key';
 import { buildRequestHeaders, resolveRequestModel } from '@/shared/providers';
 import type { ExtensionSettings } from '@/shared/settings';
+import { reportTokenUsage } from '@/shared/token-usage';
 
 export { estimateMaxTokens } from '@/features/llm/request-body';
 export { parseTranslationContent } from '@/features/llm/translation-content';
 
 type ChatCompletionResponse = {
+  usage?: Record<string, unknown>;
   choices?: Array<{
     message?: {
       content?: string;
@@ -52,6 +54,7 @@ async function requestOpenAiBatch(
     );
   }
 
+  await reportTokenUsage(payload.usage);
   const content = payload.choices?.[0]?.message?.content;
   if (!content) {
     throw new Error('Empty model response');

@@ -17,6 +17,7 @@ import {
 } from '@/shared/constants';
 import { inferProviderFromBaseUrl, resolveRequestModel } from '@/shared/providers';
 import type { ExtensionSettings } from '@/shared/settings';
+import { recordTokenUsage } from '@/shared/token-usage';
 
 export function isGeminiProvider(
   settings: Pick<ExtensionSettings, 'provider' | 'baseUrl'>,
@@ -59,6 +60,7 @@ async function requestGeminiBatch(
       },
     });
 
+    await recordTokenUsage(response.usage);
     const content = response.output_text?.trim();
     if (!content) {
       throw new Error('Empty model response');

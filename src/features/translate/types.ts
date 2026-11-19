@@ -20,6 +20,11 @@ export type WarmProviderRequest = {
   settings: ExtensionSettings;
 };
 
+export type AddTokenUsageRequest = {
+  type: typeof MESSAGE_TYPES.ADD_TOKEN_USAGE;
+  tokenCount: number;
+};
+
 export type TranslateBatchResponse = {
   ok: true;
   translations: TextChunk[];
@@ -130,6 +135,7 @@ export type ContentScriptMessage =
 export type BackgroundMessage =
   | TranslateBatchRequest
   | WarmProviderRequest
+  | AddTokenUsageRequest
   | PersistTranslationsRequest
   | EnsureContentScriptRequest
   | SummarizeTextRequest;

@@ -4,6 +4,7 @@ import { translateBatchWithOpenAI } from '@/features/llm/openai-compatible';
 import { isRetryableError, TranslationRequestError, withRetries } from '@/features/llm/retry';
 import { summarizePageTextWithLlm } from '@/features/summarize/summarize-llm';
 import { setCachedTranslations } from '@/features/translate/cache';
+import { recordTokenUsage } from '@/shared/token-usage';
 import {
   bindTranslateContextMenu,
   registerTranslateContextMenu,
@@ -37,6 +38,11 @@ export default defineBackground(() => {
   });
 
   browser.runtime.onMessage.addListener((message: BackgroundMessage) => {
+    if (message.type === MESSAGE_TYPES.ADD_TOKEN_USAGE) {
+      return recordTokenUsage({ token: message.tokenCount })
+        .then(() => ({ ok: true }));
+    }
+
     if (message.type === MESSAGE_TYPES.ENSURE_CONTENT_SCRIPT) {
       return recoverContentScript(message.tabId)
         .then((result): EnsureContentScriptResponse => result)

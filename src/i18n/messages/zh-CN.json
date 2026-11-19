@@ -117,6 +117,8 @@
   "options.cache.save": "保存缓存设置",
   "options.cache.clear": "清除翻译与总结缓存",
   "options.cache.saved": "缓存设置已保存。",
+  "options.tokenUsage.title": "Token 用量",
+  "options.tokenUsage.description": "累计记录服务商返回的 token 总量。",
   "options.error.targetLanguage": "请从搜索结果中选择目标语言。",
   "options.error.apiUrl": "自定义服务商需要填写 API 地址。",
   "options.error.formMissing": "设置表单缺少必填字段。",

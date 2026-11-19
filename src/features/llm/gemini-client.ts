@@ -17,6 +17,7 @@ export type GeminiInteractionParams = {
 
 export type GeminiInteractionResult = {
   output_text?: string;
+  usage?: Record<string, unknown>;
 };
 
 type InteractionContent = {
@@ -131,7 +132,7 @@ export function createGeminiClient(
       }
 
       const outputText = extractInteractionOutputText(payload);
-      return { output_text: outputText };
+      return { output_text: outputText, usage: payload.usage };
     },
   };
 }

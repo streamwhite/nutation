@@ -11,8 +11,10 @@ import { API_KEY_MISSING_MESSAGE } from '@/shared/api-key';
 import { buildRequestHeaders, resolveRequestModel } from '@/shared/providers';
 import { DEFAULT_LOCALE, formatMessage } from '@/i18n';
 import type { ExtensionSettings } from '@/shared/settings';
+import { recordTokenUsage } from '@/shared/token-usage';
 
 type ChatCompletionResponse = {
+  usage?: Record<string, unknown>;
   choices?: Array<{
     message?: {
       content?: string;
@@ -65,6 +67,7 @@ export async function summarizePageTextWithLlm(
     throw new TranslationRequestError(message, response.status, retryable);
   }
 
+  await recordTokenUsage(payload.usage);
   const content = payload.choices?.[0]?.message?.content?.trim();
   if (!content) {
     throw new Error(formatMessage(DEFAULT_LOCALE, 'summarize.emptyResponse'));

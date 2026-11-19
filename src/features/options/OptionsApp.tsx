@@ -3,6 +3,7 @@ import { Alert } from '@/components/ui/alert';
 import { Spinner } from '@/components/ui/spinner';
 import { CacheSection } from '@/features/options/CacheSection';
 import { SettingsSection } from '@/features/options/SettingsSection';
+import { TokenUsageSection } from '@/features/options/TokenUsageSection';
 import { TranslateOnOpenSection } from '@/features/options/TranslateOnOpenSection';
 import { useOptionsSettings } from '@/features/options/use-options-settings';
 
@@ -31,6 +32,7 @@ export function OptionsApp() {
       <div className="mx-auto grid max-w-2xl gap-6 p-6">
         <h1 className="sr-only">{intl.formatMessage({ id: 'options.title' })}</h1>
         <SettingsSection settings={settings} onSave={save} />
+        <TokenUsageSection />
         <CacheSection settings={settings} onSave={save} />
         <TranslateOnOpenSection settings={settings} onSave={save} />
       </div>

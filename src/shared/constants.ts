@@ -352,6 +352,7 @@ export const MESSAGE_TYPES = {
   ENSURE_CONTENT_SCRIPT: 'ENSURE_CONTENT_SCRIPT',
   SUMMARIZE_PAGE: 'SUMMARIZE_PAGE',
   SUMMARIZE_TEXT: 'SUMMARIZE_TEXT',
+  ADD_TOKEN_USAGE: 'ADD_TOKEN_USAGE',
   COPY_PAGE_INFO: 'COPY_PAGE_INFO',
 } as const;
 
@@ -387,6 +388,7 @@ export const CONTEXT_MENU_TRANSLATE_TITLE = 'Translate page';
 
 export const STORAGE_KEYS = {
   SETTINGS: 'settings',
+  TOKEN_USAGE: 'token-usage',
 } as const;
 
 export const POPUP_STATUS_POLL_MS = 400;

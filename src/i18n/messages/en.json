@@ -117,6 +117,8 @@
   "options.cache.save": "Save cache settings",
   "options.cache.clear": "Clear translation & summary cache",
   "options.cache.saved": "Cache settings saved.",
+  "options.tokenUsage.title": "Token usage",
+  "options.tokenUsage.description": "Cumulative total reported by providers.",
   "options.error.targetLanguage": "Pick a target language from the search results.",
   "options.error.apiUrl": "API URL is required for Custom provider.",
   "options.error.formMissing": "Settings form is missing required fields.",
