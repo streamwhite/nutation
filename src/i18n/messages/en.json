@@ -77,7 +77,7 @@
   "options.translationMode": "Translation mode",
   "options.translationMode.bulk.label": "Full page (fewer requests)",
   "options.translationMode.progressive.label": "Viewport first (faster first paint)",
-  "options.translationMode.bulk.note": "Translates the whole page in fewer, larger requests (default). Best when you can keep reading other tabs while this page finishes. New content after scroll uses smaller, faster batches.",
+  "options.translationMode.bulk.note": "Starts with visible text, then scans the whole page in the background and translates it in fewer, larger requests (default). Best when you can keep reading other tabs while this page finishes. New content after scroll uses smaller, faster batches.",
   "options.translationMode.progressive.note": "Translates near-viewport text first with small batches. Best when you want visible text to update as soon as possible. Uses more API requests overall and probably cost you more money.",
   "options.summaryPosition": "Summary panel position",
   "options.summaryPositionHint": "Where the AI summary panel opens. You can still cycle positions from the panel itself.",

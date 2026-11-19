@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { formatTimingSummary, StageTimer } from '@/features/translate/stage-timer';
+import {
+  formatTimingSummary,
+  measureAsync,
+  StageTimer,
+} from '@/features/translate/stage-timer';
 
 describe('StageTimer', () => {
   it('records stage durations and first visible time from session start', () => {
@@ -60,6 +64,21 @@ describe('StageTimer', () => {
     expect(timer.getSummary().firstVisibleMs).toBe(firstVisible);
     expect(timer.getSummary().stages.api_request?.avgMs).toBe(900);
   });
+
+  it('records overlapping async measurements independently', async () => {
+    const timer = new StageTimer();
+    const first = Promise.withResolvers<void>();
+    const second = Promise.withResolvers<void>();
+
+    const firstMeasurement = measureAsync(timer, 'api_request', () => first.promise);
+    const secondMeasurement = measureAsync(timer, 'api_request', () => second.promise);
+    first.resolve();
+    await firstMeasurement;
+    second.resolve();
+    await secondMeasurement;
+
+    expect(timer.getSummary().stages.api_request?.count).toBe(2);
+  });
 });
 
 describe('formatTimingSummary', () => {
@@ -68,6 +87,9 @@ describe('formatTimingSummary', () => {
       elapsedMs: 5000,
       firstVisibleMs: 700,
       stages: {
+        build_scope: { count: 1, totalMs: 30, avgMs: 30, maxMs: 30 },
+        cache_lookup: { count: 2, totalMs: 20, avgMs: 10, maxMs: 12 },
+        queue_wait: { count: 3, totalMs: 90, avgMs: 30, maxMs: 40 },
         api_request: { count: 3, totalMs: 4200, avgMs: 1400, maxMs: 1800 },
         collect_dom: { count: 2, totalMs: 40, avgMs: 20, maxMs: 25 },
       },
@@ -75,6 +97,9 @@ describe('formatTimingSummary', () => {
 
     expect(text).toContain('first 700ms');
     expect(text).toContain('session 5000ms');
+    expect(text).toContain('build_scope 30ms (1x)');
+    expect(text).toContain('cache_lookup 20ms (2x)');
+    expect(text).toContain('queue_wait 90ms (3x)');
     expect(text).toContain('api_request 4200ms (3x)');
   });
 });

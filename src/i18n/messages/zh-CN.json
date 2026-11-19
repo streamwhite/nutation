@@ -77,7 +77,7 @@
   "options.translationMode": "翻译模式",
   "options.translationMode.bulk.label": "整页翻译（成本更低）",
   "options.translationMode.progressive.label": "可视窗口优先（更快翻译）",
-  "options.translationMode.bulk.note": "以更少、更大的请求翻译整个页面（默认）。适合在页面翻译完成时你可以继续浏览其他标签页的情况。滚动后出现的新内容会使用更小、更快的批次。",
+  "options.translationMode.bulk.note": "先采集并翻译当前视口内容，再在后台分段扫描其余页面，并用更少、更大的请求翻译（默认）。适合在页面翻译完成时继续浏览其他标签页。滚动后出现的新内容会使用更小、更快的批次。",
   "options.translationMode.progressive.note": "优先以小批次翻译视口附近的文本。适合希望可见文本尽快更新的情况。总体会使用更多 API 请求，费用可能更高。",
   "options.summaryPosition": "总结面板位置",
   "options.summaryPositionHint": "AI 总结面板打开的位置。你也可以在面板中循环切换位置。",

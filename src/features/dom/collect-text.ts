@@ -2,12 +2,12 @@ import { SKIP_TAG_NAMES } from '@/shared/constants';
 import { isChromeNode } from '@/features/dom/content-root';
 import { isActionLabelElement, isNonReadableChromeNode } from '@/features/dom/skip-zones';
 import { isVisuallyHidden } from '@/features/dom/visibility';
-import {
-  isAboveViewport,
-  isBelowViewport,
-  isNearViewport,
-} from '@/features/dom/viewport';
+import { getViewportPosition } from '@/features/dom/viewport';
 import { needsChildViewportProbe } from '@/features/dom/visual-layout';
+
+const DEFAULT_TEXT_NODES_PER_SLICE = 250;
+const MIN_TEXT_NODES_PER_SLICE = 1;
+const MAX_COLLECTION_SLICE_MS = 8;
 
 function isEditableElement(element: Element): boolean {
   if (element instanceof HTMLElement && element.isContentEditable) {
@@ -93,6 +93,10 @@ export type CollectTextNodesOptions = {
   isInScope?: (element: Element | null) => boolean;
 };
 
+export type ChunkedCollectTextNodesOptions = Pick<CollectTextNodesOptions, 'isInScope'> & {
+  signal?: AbortSignal;
+};
+
 function walkShadowRoots(element: Element, walk: (child: Element) => void): void {
   const shadow = element.shadowRoot;
   if (!shadow) {
@@ -117,8 +121,22 @@ function collectAllTextNodes(
   root: ParentNode,
   isInScope?: (element: Element | null) => boolean,
 ): CollectedTextNode[] {
+  const walker = createTextNodeWalker(root, isInScope);
+  const collected: CollectedTextNode[] = [];
+  let current = walker.nextNode();
+  while (current) {
+    collected.push(toCollectedTextNode(current));
+    current = walker.nextNode();
+  }
+  return collected;
+}
+
+function createTextNodeWalker(
+  root: ParentNode,
+  isInScope?: (element: Element | null) => boolean,
+): TreeWalker {
   const skipCache: SkipCache = new WeakMap();
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+  return document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
     acceptNode(node) {
       const textNode = node as Text;
       if (!isMeaningfulText(textNode.textContent)) {
@@ -131,18 +149,64 @@ function collectAllTextNodes(
       return NodeFilter.FILTER_ACCEPT;
     },
   });
+}
 
-  const collected: CollectedTextNode[] = [];
-  let current = walker.nextNode();
-  while (current) {
-    const textNode = current as Text;
-    collected.push({
-      node: textNode,
-      text: textNode.textContent ?? '',
-    });
-    current = walker.nextNode();
+function toCollectedTextNode(node: Node): CollectedTextNode {
+  const textNode = node as Text;
+  return { node: textNode, text: textNode.textContent ?? '' };
+}
+
+function yieldToBrowser(): Promise<void> {
+  if (typeof MessageChannel === 'undefined') {
+    return new Promise((resolve) => setTimeout(resolve, 0));
   }
-  return collected;
+  return new Promise((resolve) => {
+    const channel = new MessageChannel();
+    channel.port1.onmessage = () => {
+      channel.port1.close();
+      channel.port2.close();
+      resolve();
+    };
+    channel.port2.postMessage(undefined);
+  });
+}
+
+export async function collectTextNodesInChunks(
+  root: ParentNode,
+  options: ChunkedCollectTextNodesOptions,
+  onBatch: (batch: CollectedTextNode[]) => void,
+  maxNodesPerChunk = DEFAULT_TEXT_NODES_PER_SLICE,
+): Promise<number> {
+  const walker = createTextNodeWalker(root, options.isInScope);
+  const chunkSize = Math.max(MIN_TEXT_NODES_PER_SLICE, Math.floor(maxNodesPerChunk));
+  let totalMs = 0;
+  let done = false;
+
+  while (!done && !options.signal?.aborted) {
+    const startedAt = performance.now();
+    const batch: CollectedTextNode[] = [];
+    while (
+      !options.signal?.aborted
+      && batch.length < chunkSize
+      && performance.now() - startedAt < MAX_COLLECTION_SLICE_MS
+    ) {
+      const current = walker.nextNode();
+      if (!current) {
+        done = true;
+        break;
+      }
+      batch.push(toCollectedTextNode(current));
+    }
+    totalMs += performance.now() - startedAt;
+    if (batch.length > 0) {
+      onBatch(batch);
+    }
+    if (!done && !options.signal?.aborted) {
+      await yieldToBrowser();
+    }
+  }
+
+  return totalMs;
 }
 
 function collectViewportTextNodes(
@@ -159,7 +223,8 @@ function collectViewportTextNodes(
       return;
     }
 
-    if (isBelowViewport(element, marginPx)) {
+    const position = getViewportPosition(element, marginPx);
+    if (position === 'below') {
       if (needsChildViewportProbe(element)) {
         walkChildren(element, walk);
         return;
@@ -168,9 +233,11 @@ function collectViewportTextNodes(
       return;
     }
 
-    if (isAboveViewport(element, marginPx)) {
+    if (position === 'above') {
       if (needsChildViewportProbe(element)) {
         walkChildren(element, walk);
+      } else {
+        onDeferSubtree?.(element);
       }
       return;
     }
@@ -184,7 +251,7 @@ function collectViewportTextNodes(
         const parent = textNode.parentElement;
         if (!parent
           || isSkipped(parent, skipCache)
-          || !isNearViewport(parent, marginPx)
+          || position !== 'near'
           || (isInScope && !isInScope(parent))) {
           continue;
         }

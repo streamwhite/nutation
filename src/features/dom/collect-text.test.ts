@@ -1,6 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { findCollectionRoot } from '@/features/dom/content-root';
-import { collectTextNodes, isMeaningfulText, shouldSkipElement } from '@/features/dom/collect-text';
+import {
+  collectTextNodes,
+  collectTextNodesInChunks,
+  isMeaningfulText,
+  shouldSkipElement,
+} from '@/features/dom/collect-text';
 
 describe('isMeaningfulText', () => {
   it('rejects empty and whitespace', () => {
@@ -50,6 +55,71 @@ describe('shouldSkipElement', () => {
 });
 
 describe('collectTextNodes', () => {
+  it('collects full-page text in bounded batches and yields between them', async () => {
+    document.body.innerHTML = '<p>First content</p><p>Second content</p><p>Third content</p>';
+    const chunks: string[][] = [];
+
+    await collectTextNodesInChunks(
+      document.body,
+      {},
+      (batch) => chunks.push(batch.map((item) => item.text.trim())),
+      2,
+    );
+
+    expect(chunks).toEqual([['First content', 'Second content'], ['Third content']]);
+  });
+
+  it('reads each element rectangle once during viewport collection', () => {
+    document.body.innerHTML = '<div id="root"><p id="copy">Visible text</p></div>';
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 800 });
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1024 });
+
+    const visibleRect = {
+      top: 10,
+      bottom: 30,
+      left: 0,
+      right: 200,
+      width: 200,
+      height: 20,
+      x: 0,
+      y: 10,
+      toJSON: () => ({}),
+    };
+    const root = document.getElementById('root')!;
+    const copy = document.getElementById('copy')!;
+    root.getBoundingClientRect = vi.fn(() => visibleRect);
+    copy.getBoundingClientRect = vi.fn(() => visibleRect);
+
+    expect(collectTextNodes(root, { viewportMarginPx: 100 })).toHaveLength(1);
+    expect(copy.getBoundingClientRect).toHaveBeenCalledTimes(1);
+  });
+
+  it('defers above-viewport subtrees so they can be collected when scrolled back', () => {
+    document.body.innerHTML = '<section id="above"><p>Above the viewport</p></section>';
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 800 });
+    const above = document.getElementById('above')!;
+    above.getBoundingClientRect = () => ({
+      top: -400,
+      bottom: -200,
+      left: 0,
+      right: 200,
+      width: 200,
+      height: 200,
+      x: 0,
+      y: -400,
+      toJSON: () => ({}),
+    });
+    const deferred: Element[] = [];
+
+    const collected = collectTextNodes(above, {
+      viewportMarginPx: 100,
+      onDeferSubtree: (element) => deferred.push(element),
+    });
+
+    expect(collected).toEqual([]);
+    expect(deferred).toContain(above);
+  });
+
   it('collects visible text and skips non-content', () => {
     document.body.innerHTML = `
       <p>Hello world</p>

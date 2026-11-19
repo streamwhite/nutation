@@ -36,8 +36,15 @@ export async function buildTranslatedPageInfo(
   }
 
   const pageLang = resolveElementLang(doc.documentElement);
-  const translator = new InPageTranslator(settings, targetLang, new StageTimer(), pageLang);
-  const { translations } = await translator.translate(chunks);
+  const timing = new StageTimer();
+  const translator = new InPageTranslator(settings, targetLang, timing, pageLang);
+  let translations: TextChunk[];
+  try {
+    ({ translations } = await translator.translate(chunks));
+  } finally {
+    timing.freeze();
+    timing.logSummary('copy-page');
+  }
   const translated = new Map(translations.map((item) => [item.id, item.text]));
 
   return formatPageInfo({

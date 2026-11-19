@@ -21,10 +21,11 @@ type StageTotals = {
 
 export class StageTimer {
   private readonly totals = new Map<string, StageTotals>();
-  private readonly active = new Map<string, number>();
+  private readonly active = new Map<string, Map<number, number>>();
   private startedAt = performance.now();
   private frozenElapsedMs: number | null = null;
   private firstVisibleMs: number | null = null;
+  private nextMeasurementId = 0;
 
   reset(): void {
     this.totals.clear();
@@ -40,16 +41,28 @@ export class StageTimer {
     }
   }
 
-  start(stage: string): void {
-    this.active.set(stage, performance.now());
+  start(stage: string): number {
+    const measurementId = ++this.nextMeasurementId;
+    const measurements = this.active.get(stage) ?? new Map<number, number>();
+    measurements.set(measurementId, performance.now());
+    this.active.set(stage, measurements);
+    return measurementId;
   }
 
-  end(stage: string): number {
-    const started = this.active.get(stage);
+  end(stage: string, measurementId?: number): number {
+    const measurements = this.active.get(stage);
+    if (!measurements) {
+      return 0;
+    }
+    const activeId = measurementId ?? Array.from(measurements.keys()).at(-1);
+    const started = activeId === undefined ? undefined : measurements.get(activeId);
     if (started === undefined) {
       return 0;
     }
-    this.active.delete(stage);
+    measurements.delete(activeId);
+    if (measurements.size === 0) {
+      this.active.delete(stage);
+    }
     const durationMs = performance.now() - started;
     this.record(stage, durationMs);
     return durationMs;
@@ -115,11 +128,11 @@ export async function measureAsync<T>(
   stage: string,
   task: () => Promise<T>,
 ): Promise<T> {
-  timer.start(stage);
+  const measurementId = timer.start(stage);
   try {
     return await task();
   } finally {
-    timer.end(stage);
+    timer.end(stage, measurementId);
   }
 }
 
@@ -131,8 +144,12 @@ export function formatTimingSummary(summary: StageTimingSummary): string {
   parts.push(`session ${summary.elapsedMs}ms`);
 
   const orderedStages = [
+    'build_scope',
     'collect_dom',
     'build_chunks',
+    'dedupe_pack',
+    'queue_wait',
+    'cache_lookup',
     'cache_hit',
     'opencc_convert',
     'api_request',

@@ -66,6 +66,8 @@ describe('InPageTranslator', () => {
     );
     expect(result.translations).toEqual([{ id: '0', text: '你好' }]);
     expect(result.fromApi).toBe(1);
+    expect(timing.start).toHaveBeenCalledWith('cache_lookup');
+    expect(timing.start).toHaveBeenCalledWith('api_request');
   });
 
   it('converts traditional chinese with opencc and skips the llm', async () => {

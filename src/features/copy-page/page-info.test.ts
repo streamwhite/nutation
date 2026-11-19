@@ -8,6 +8,7 @@ import {
   readPageTitle,
   stripTrackingParams,
 } from '@/features/copy-page/page-info';
+import { buildTranslatedPageInfo } from '@/features/copy-page/copy-page';
 import type { ExtensionSettings } from '@/shared/settings';
 
 const settings: ExtensionSettings = {
@@ -113,6 +114,21 @@ describe('formatPageInfo', () => {
 });
 
 describe('buildTranslatedPageInfo', () => {
+  it('logs stage timings for the translated page-info flow', async () => {
+    document.title = 'Original title';
+    mockTranslate.mockResolvedValue({ translations: [], fromCache: 0, fromApi: 0 });
+    const timingLog = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+
+    await buildTranslatedPageInfo(settings, 'zh-CN');
+
+    expect(timingLog).toHaveBeenCalledWith(
+      '[Nutation:timing]',
+      'copy-page',
+      expect.objectContaining({ stages: {} }),
+    );
+    timingLog.mockRestore();
+  });
+
   it('translates title and description and keeps the cleaned link', async () => {
     document.head.innerHTML = `
       <meta name="description" content="Original description" />

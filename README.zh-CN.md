@@ -84,6 +84,7 @@ Nutation是一款为阅读而生的浏览器翻译扩展。它支持多种语言
 ## 使用建议
 
 - 想控制成本？推荐 `gpt-6-luna` 或 `deepseek-v4.1-flash`
+- 查看翻译各阶段的 benchmark：打开网页 DevTools 控制台并筛选 `[Nutation:timing]`。报告包含范围识别、DOM 采集、分块、队列等待、缓存查找、OpenCC、模型请求和 DOM 更新；并发阶段的累计耗时可能大于总耗时。
 
 ## 支持这个项目
 

@@ -8,7 +8,7 @@ import { translateBatchViaBackground } from '@/features/translate/background-tra
 import { buildCacheKey } from '@/features/translate/cache-key';
 import { isSameTranslationLanguage } from '@/features/translate/language-match';
 import { normalizeCacheText } from '@/features/translate/text-normalize';
-import type { StageTimer } from '@/features/translate/stage-timer';
+import { measureAsync, type StageTimer } from '@/features/translate/stage-timer';
 import type { TextChunk } from '@/features/translate/types';
 import { MESSAGE_TYPES } from '@/shared/constants';
 import type { ExtensionSettings } from '@/shared/settings';
@@ -68,6 +68,55 @@ export class InPageTranslator {
     };
   }
 
+  private findSessionCacheEntries(batch: TextChunk[]): {
+    hits: TextChunk[];
+    missing: TextChunk[];
+  } {
+    const hits: TextChunk[] = [];
+    const missing: TextChunk[] = [];
+    for (const item of batch) {
+      const normalized = normalizeCacheText(item.text);
+      const next: TextChunk = item.sourceLang
+        ? { id: item.id, text: normalized, sourceLang: item.sourceLang }
+        : { id: item.id, text: normalized };
+      const model = this.cacheModelFor(next);
+      const key = buildCacheKey(normalized, this.targetLang, model);
+      this.cacheLookups += 1;
+      const cached = this.sessionCache.get(key);
+      if (cached) {
+        this.cacheHits += 1;
+        hits.push({ id: item.id, text: cached });
+      } else {
+        missing.push(next);
+      }
+    }
+    return { hits, missing };
+  }
+
+  private async lookupCache(
+    batch: TextChunk[],
+    onPartial?: PartialTranslationsHandler,
+  ): Promise<{ hits: TextChunk[]; missing: TextChunk[] }> {
+    return measureAsync(this.timing, 'cache_lookup', async () => {
+      const { hits, missing } = this.findSessionCacheEntries(batch);
+      let emittedHits = 0;
+      const emitHits = () => {
+        if (!onPartial || hits.length <= emittedHits) {
+          return;
+        }
+        onPartial(hits.slice(emittedHits));
+        emittedHits = hits.length;
+      };
+
+      emitHits();
+      if (missing.length > 0) {
+        await this.hydrateFromStore(missing, hits);
+        emitHits();
+      }
+      return { hits, missing };
+    });
+  }
+
   warmProvider(): void {
     if (this.warmed || !isGeminiProvider(this.settings)) {
       return;
@@ -85,42 +134,7 @@ export class InPageTranslator {
     batch: TextChunk[],
     onPartial?: PartialTranslationsHandler,
   ): Promise<InPageTranslateResult> {
-    const hits: TextChunk[] = [];
-    const missing: TextChunk[] = [];
-    let emittedHits = 0;
-
-    const emitHits = () => {
-      if (!onPartial || hits.length <= emittedHits) {
-        return;
-      }
-      onPartial(hits.slice(emittedHits));
-      emittedHits = hits.length;
-    };
-
-    for (const item of batch) {
-      const normalized = normalizeCacheText(item.text);
-      const next: TextChunk = item.sourceLang
-        ? { id: item.id, text: normalized, sourceLang: item.sourceLang }
-        : { id: item.id, text: normalized };
-      const model = this.cacheModelFor(next);
-      const key = buildCacheKey(normalized, this.targetLang, model);
-      this.cacheLookups += 1;
-      const cached = this.sessionCache.get(key);
-      if (cached) {
-        this.cacheHits += 1;
-        hits.push({ id: item.id, text: cached });
-        continue;
-      }
-      missing.push(next);
-    }
-
-    // Show session-cached text immediately instead of waiting for the network.
-    emitHits();
-
-    if (missing.length > 0) {
-      await this.hydrateFromStore(missing, hits);
-      emitHits();
-    }
+    const { hits, missing } = await this.lookupCache(batch, onPartial);
 
     if (missing.length === 0) {
       this.timing.record('cache_hit', 0);
@@ -147,26 +161,24 @@ export class InPageTranslator {
     }
 
     if (localItems.length > 0) {
-      this.timing.start('opencc_convert');
-      try {
-        const converted = await this.resolveItems(localItems, async (items) => (
+      const converted = await this.resolveItems(localItems, async (items) => (
+        measureAsync(this.timing, 'opencc_convert', () => (
           convertBatchWithOpenCC(items, this.targetLang)
-        ));
-        fresh.push(...converted);
-        onPartial?.(converted);
-      } finally {
-        this.timing.end('opencc_convert');
-      }
+        ))
+      ));
+      fresh.push(...converted);
+      onPartial?.(converted);
     }
 
     if (remoteItems.length > 0) {
-      this.timing.start('api_request');
       try {
         const remote = await this.resolveItems(remoteItems, async (items) => (
-          withRetries(() => (
-            isGeminiProvider(this.settings)
-              ? translateBatchViaBackground(this.settings, items, this.targetLang)
-              : translateBatchWithOpenAI(this.settings, items, this.targetLang)
+          measureAsync(this.timing, 'api_request', () => (
+            withRetries(() => (
+              isGeminiProvider(this.settings)
+                ? translateBatchViaBackground(this.settings, items, this.targetLang)
+                : translateBatchWithOpenAI(this.settings, items, this.targetLang)
+            ))
           ))
         ));
         fresh.push(...remote);
@@ -178,8 +190,6 @@ export class InPageTranslator {
           error instanceof Error ? error : new Error(String(error)),
           { retryable: isRetryableError(error) },
         );
-      } finally {
-        this.timing.end('api_request');
       }
     }
 

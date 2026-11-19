@@ -1,4 +1,7 @@
-import { collectTextNodes } from '@/features/dom/collect-text';
+import {
+  collectTextNodes,
+  collectTextNodesInChunks,
+} from '@/features/dom/collect-text';
 import { createContentScopeFilter, type ContentScopeFilter } from '@/features/dom/content-scope';
 import { findCollectionRoot } from '@/features/dom/content-root';
 import { isLikelyListingFeed } from '@/features/dom/page-kind';
@@ -44,10 +47,12 @@ import {
 } from '@/shared/translation-mode';
 
 const VIEWPORT_MARGIN_PX = Number.parseInt(INTERSECTION_ROOT_MARGIN, 10) || 400;
+const INITIAL_VIEWPORT_MARGIN_PX = 0;
 
 type QueuedBatch = {
   batch: TextChunk[];
   expand: Map<string, string[]>;
+  queuedAt: number;
 };
 
 export class PageTranslator {
@@ -63,7 +68,11 @@ export class PageTranslator {
   private scopeFilter: ContentScopeFilter | null = null;
   private pendingScopeRoots: Element[] = [];
   private initialCollectDone = false;
+  private bulkInitialScanPending = false;
   private bulkInitialPackPending = true;
+  private bulkScanController: AbortController | null = null;
+  private deferredInitialChunks: TextChunk[] = [];
+  private deferredInitialExpand = new Map<string, string[]>();
   private contentRoot: Element | null = null;
   private mutationObserver: MutationObserver | null = null;
   private intersectionObserver: IntersectionObserver | null = null;
@@ -88,13 +97,13 @@ export class PageTranslator {
     },
     QUEUE_VISIBLE_DEBOUNCE_MS,
   );
-  private readonly scheduleScrollCollect = createThrottledCallback(
+  private readonly scheduleResizeCollect = createThrottledCallback(
     () => {
       this.queueVisibleCandidates();
     },
     QUEUE_VISIBLE_DEBOUNCE_MS,
   );
-  private scrollResizeBound = false;
+  private resizeBound = false;
 
   getStatus(): TabStatus {
     const cache = this.inPageTranslator?.getCacheStats();
@@ -118,11 +127,16 @@ export class PageTranslator {
     }
 
     this.timing.reset();
+    this.bulkScanController?.abort();
     this.targetLang = targetLang;
     this.concurrency = TRANSLATE_CONCURRENCY;
     this.translationMode = settings.translationMode;
     this.initialCollectDone = false;
+    this.bulkInitialScanPending = settings.translationMode === 'bulk';
     this.bulkInitialPackPending = true;
+    this.bulkScanController = this.bulkInitialScanPending ? new AbortController() : null;
+    this.deferredInitialChunks = [];
+    this.deferredInitialExpand.clear();
     this.inPageTranslator = new InPageTranslator(settings, targetLang, this.timing, pageLang);
     this.inPageTranslator.warmProvider();
     this.batchQueue = [];
@@ -132,19 +146,30 @@ export class PageTranslator {
     this.titleOriginal = null;
     this.lastTitleTranslation = null;
     this.active = true;
-    this.contentRoot = findCollectionRoot(document);
-    this.isListingFeed = isLikelyListingFeed(document, document.location?.href ?? '');
-    this.scopeFilter = createContentScopeFilter(document, this.isListingFeed);
+    this.timing.start('build_scope');
+    try {
+      this.contentRoot = findCollectionRoot(document);
+      this.isListingFeed = isLikelyListingFeed(document, document.location?.href ?? '');
+      this.scopeFilter = createContentScopeFilter(document, this.isListingFeed);
+    } finally {
+      this.timing.end('build_scope');
+    }
     this.pendingScopeRoots = [];
     this.ensureObservers();
-    this.bindScrollResize();
+    this.bindResize();
     this.queueVisibleCandidates();
     void this.drainQueue();
+    if (this.bulkScanController) {
+      void this.collectInitialBulkPage(this.bulkScanController);
+    }
     return this.getStatus();
   }
 
   stop(): TabStatus {
     this.active = false;
+    this.bulkScanController?.abort();
+    this.bulkScanController = null;
+    this.bulkInitialScanPending = false;
     this.inPageTranslator = null;
     this.batchQueue = [];
     this.inFlightCount = 0;
@@ -155,8 +180,8 @@ export class PageTranslator {
     }
     this.scheduleFlush.cancel();
     this.scheduleQueueVisible.cancel();
-    this.scheduleScrollCollect.cancel();
-    this.unbindScrollResize();
+    this.scheduleResizeCollect.cancel();
+    this.unbindResize();
     this.teardownObservers();
     this.registry.restoreAll();
     this.registry.clear();
@@ -168,6 +193,8 @@ export class PageTranslator {
     this.contentRoot = null;
     this.scopeFilter = null;
     this.pendingScopeRoots = [];
+    this.deferredInitialChunks = [];
+    this.deferredInitialExpand.clear();
     this.error = null;
     this.timing.freeze();
     this.timing.logSummary('stop');
@@ -206,6 +233,9 @@ export class PageTranslator {
         if (!this.active) {
           return;
         }
+        if (!this.hasRelevantMutations(records)) {
+          return;
+        }
         if (this.isListingFeed) {
           this.queueScopeRoots(collectFeedContentRoots(records));
         }
@@ -214,6 +244,13 @@ export class PageTranslator {
     }
 
     this.ensureTitleObserver();
+  }
+
+  private hasRelevantMutations(records: MutationRecord[]): boolean {
+    return records.some((record) => (
+      record.type !== 'characterData'
+      || !this.registry.hasNode(record.target as Text)
+    ));
   }
 
   private queueScopeRoots(added: Element[]): void {
@@ -248,22 +285,20 @@ export class PageTranslator {
     });
   }
 
-  private bindScrollResize(): void {
-    if (this.scrollResizeBound) {
+  private bindResize(): void {
+    if (this.resizeBound) {
       return;
     }
-    this.scrollResizeBound = true;
-    window.addEventListener('scroll', this.scheduleScrollCollect, { passive: true });
-    window.addEventListener('resize', this.scheduleScrollCollect, { passive: true });
+    this.resizeBound = true;
+    window.addEventListener('resize', this.scheduleResizeCollect, { passive: true });
   }
 
-  private unbindScrollResize(): void {
-    if (!this.scrollResizeBound) {
+  private unbindResize(): void {
+    if (!this.resizeBound) {
       return;
     }
-    this.scrollResizeBound = false;
-    window.removeEventListener('scroll', this.scheduleScrollCollect);
-    window.removeEventListener('resize', this.scheduleScrollCollect);
+    this.resizeBound = false;
+    window.removeEventListener('resize', this.scheduleResizeCollect);
   }
 
   private teardownObservers(): void {
@@ -318,8 +353,12 @@ export class PageTranslator {
     const root = this.getRoot();
     const deferredParents = new Set<Element>();
     const useViewport = this.shouldCollectNearViewport();
+    const isInitialBulkPass = !this.initialCollectDone && this.translationMode === 'bulk';
+    const viewportMarginPx = isInitialBulkPass
+      ? INITIAL_VIEWPORT_MARGIN_PX
+      : VIEWPORT_MARGIN_PX;
     // Listing scopes are built once and extended with appended feed items.
-    // Rescanning the whole feed here would make every scroll cost grow with
+    // Rescanning the whole feed would make later collection passes grow with
     // the amount of content already loaded.
     if (!this.scopeFilter) {
       this.scopeFilter = createContentScopeFilter(document, this.isListingFeed);
@@ -333,10 +372,10 @@ export class PageTranslator {
     const collected = collectTextNodes(root, {
       ...(useViewport
         ? {
-          viewportMarginPx: VIEWPORT_MARGIN_PX,
-          onDeferSubtree: (element: Element) => {
-            deferredParents.add(element);
-          },
+          viewportMarginPx,
+          ...(!isInitialBulkPass
+            ? { onDeferSubtree: (element: Element) => deferredParents.add(element) }
+            : {}),
         }
         : {}),
       isInScope: scopeFilter,
@@ -365,40 +404,111 @@ export class PageTranslator {
     }
 
     this.intersectionObserver?.disconnect();
+    this.intersectionObserver = null;
     if (deferredParents.size === 0) {
-      this.intersectionObserver = null;
       return;
     }
 
-    this.intersectionObserver = observeVisibleElements(Array.from(deferredParents), (element) => {
-      if (!this.active) {
-        return;
-      }
-      this.timing.start('collect_dom');
-      const visible = collectTextNodes(element, {
-        viewportMarginPx: VIEWPORT_MARGIN_PX,
-        isInScope: this.scopeFilter ?? undefined,
-      });
-      this.timing.end('collect_dom');
-      for (const item of visible) {
-        if (!shouldTranslateText(item.text, MIN_TRANSLATE_TEXT_LENGTH)) {
-          continue;
-        }
+    this.observeDeferredSubtrees(deferredParents);
+  }
+
+  private observeDeferredSubtrees(elements: Set<Element>): void {
+    if (elements.size === 0) {
+      return;
+    }
+    if (!this.intersectionObserver) {
+      this.intersectionObserver = observeVisibleElements(
+        Array.from(elements),
+        (element) => this.collectVisibleDeferredSubtree(element),
+      );
+      return;
+    }
+    for (const element of elements) {
+      this.intersectionObserver.observe(element);
+    }
+  }
+
+  private collectVisibleDeferredSubtree(element: Element): void {
+    if (!this.active) {
+      return;
+    }
+    const deferredParents = new Set<Element>();
+    this.timing.start('collect_dom');
+    const visible = collectTextNodes(element, {
+      viewportMarginPx: VIEWPORT_MARGIN_PX,
+      onDeferSubtree: (deferred) => deferredParents.add(deferred),
+      isInScope: this.scopeFilter ?? undefined,
+    });
+    this.timing.end('collect_dom');
+    for (const item of visible) {
+      if (shouldTranslateText(item.text, MIN_TRANSLATE_TEXT_LENGTH)) {
         this.enqueueNode(item.node);
       }
-      this.requestFlush();
-    });
+    }
+    this.observeDeferredSubtrees(deferredParents);
+    this.requestFlush();
   }
 
   private shouldCollectNearViewport(): boolean {
     if (!this.initialCollectDone) {
-      // The first pass follows the mode: bulk translates the whole page,
-      // progressive starts with what is close to the viewport (except listing
-      // feeds, whose items are part of the loaded page).
-      return this.translationMode === 'progressive' && !this.isListingFeed;
+      // Bulk pages also start near the viewport; their full-page scan runs in
+      // yielded chunks after the first batch is queued.
+      return this.translationMode === 'bulk'
+        || (this.translationMode === 'progressive' && !this.isListingFeed);
     }
-    // Later passes are scroll-triggered, so scan only the viewport band.
+    // Offscreen subtrees advance through IntersectionObserver, not scroll scans.
     return true;
+  }
+
+  private async collectInitialBulkPage(controller: AbortController): Promise<void> {
+    try {
+      const elapsedMs = await collectTextNodesInChunks(
+        this.getRoot(),
+        { isInScope: this.scopeFilter ?? undefined, signal: controller.signal },
+        (batch) => {
+          for (const item of batch) {
+            if (shouldTranslateText(item.text, MIN_TRANSLATE_TEXT_LENGTH)) {
+              this.enqueueNode(item.node);
+            }
+          }
+          if (this.pendingNodes.size > 0) {
+            this.requestFlush();
+          }
+        },
+      );
+      if (controller.signal.aborted) {
+        return;
+      }
+      this.timing.record('collect_dom', elapsedMs);
+    } catch (error) {
+      this.error = error instanceof Error ? error.message : String(error);
+      console.error('Failed to collect full page for translation', error);
+    } finally {
+      if (this.bulkScanController !== controller) {
+        return;
+      }
+      this.bulkScanController = null;
+      this.bulkInitialScanPending = false;
+      this.flushDeferredInitialBatches();
+      this.requestFlush();
+      void this.drainQueue();
+      this.maybeFinishDrain();
+    }
+  }
+
+  private flushDeferredInitialBatches(): void {
+    const pending = this.buildChunksFromPending();
+    const chunks = [...this.deferredInitialChunks, ...pending];
+    this.deferredInitialChunks = [];
+    const { unique, expand } = dedupeTextChunks(chunks);
+    for (const [id, aliases] of expand) {
+      expand.set(
+        id,
+        aliases.flatMap((alias) => this.deferredInitialExpand.get(alias) ?? [alias]),
+      );
+    }
+    this.deferredInitialExpand.clear();
+    this.enqueueBatches(unique, expand);
   }
 
   private buildChunksFromPending(): TextChunk[] {
@@ -424,6 +534,11 @@ export class PageTranslator {
   }
 
   private enqueueBatches(unique: TextChunk[], expand: Map<string, string[]>): void {
+    if (this.bulkInitialScanPending) {
+      this.enqueueInitialViewportBatch(unique, expand);
+      return;
+    }
+
     let rest = unique;
     const incremental = this.translationMode === 'bulk' && !this.bulkInitialPackPending;
     const pack = getBatchPackOptions(this.translationMode, { incremental });
@@ -440,7 +555,7 @@ export class PageTranslator {
       );
       rest = remaining;
       if (fast.length > 0) {
-        this.batchQueue.unshift({ batch: fast, expand });
+        this.batchQueue.unshift({ batch: fast, expand, queuedAt: performance.now() });
       }
     } else if (!pack.useFastLane) {
       this.fastLaneDone = true;
@@ -448,11 +563,42 @@ export class PageTranslator {
 
     const batches = packBatchesByBudget(rest, pack.maxItems, pack.maxChars);
     for (const batch of batches) {
-      this.batchQueue.push({ batch, expand });
+      this.batchQueue.push({ batch, expand, queuedAt: performance.now() });
     }
 
     if (this.translationMode === 'bulk' && this.bulkInitialPackPending) {
       this.bulkInitialPackPending = false;
+    }
+  }
+
+  private enqueueInitialViewportBatch(
+    unique: TextChunk[],
+    expand: Map<string, string[]>,
+  ): void {
+    let rest = unique;
+    if (!this.fastLaneDone && unique.length > 0) {
+      const fastBatch = pickFastFirstBatch(
+        unique,
+        TRANSLATE_FAST_LANE_BATCH_SIZE,
+        TRANSLATE_FAST_LANE_MAX_CHARS,
+      );
+      rest = fastBatch.rest;
+      this.fastLaneDone = true;
+      if (fastBatch.fast.length > 0) {
+        this.batchQueue.unshift({
+          batch: fastBatch.fast,
+          expand,
+          queuedAt: performance.now(),
+        });
+      }
+    }
+
+    const deferredIds = new Set(rest.map((item) => item.id));
+    this.deferredInitialChunks.push(...rest);
+    for (const [id, aliases] of expand) {
+      if (deferredIds.has(id)) {
+        this.deferredInitialExpand.set(id, aliases);
+      }
     }
   }
 
@@ -464,12 +610,19 @@ export class PageTranslator {
     if (chunks.length === 0) {
       return;
     }
-    const { unique, expand } = dedupeTextChunks(chunks);
-    this.enqueueBatches(unique, expand);
+    this.timing.start('dedupe_pack');
+    try {
+      const { unique, expand } = dedupeTextChunks(chunks);
+      this.enqueueBatches(unique, expand);
+    } finally {
+      this.timing.end('dedupe_pack');
+    }
   }
 
   private hasWork(): boolean {
-    return this.batchQueue.length > 0 || this.pendingNodes.size > 0;
+    return this.bulkInitialScanPending
+      || this.batchQueue.length > 0
+      || this.pendingNodes.size > 0;
   }
 
   private maybeFinishDrain(): void {
@@ -498,6 +651,7 @@ export class PageTranslator {
         break;
       }
 
+      this.timing.record('queue_wait', performance.now() - next.queuedAt);
       this.inFlightCount += 1;
       void this.translateAndApply(next.batch, next.expand)
         .catch((error) => {

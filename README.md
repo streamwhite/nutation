@@ -83,6 +83,7 @@ Temporary installation:
 ## Usage tips
 
 - To keep costs down, try `gpt-6-luna` or `deepseek-v4.1-flash`.
+- To inspect translation-stage benchmarks, open the page's DevTools console and filter for `[Nutation:timing]`. Reports cover scope detection, DOM collection, chunking, queue wait, cache lookup, OpenCC, model requests and DOM updates; concurrent stage totals can exceed session time.
 
 ## Support this project
 
