@@ -29,6 +29,7 @@ import {
   SUMMARY_POSITIONS,
   type SummaryPosition,
 } from '@/features/summarize/summary-position';
+import { SUMMARY_FONT_SIZE_OPTIONS_PX } from '@/shared/summary-font-size';
 import {
   getProviderPreset,
   isProviderAllowed,
@@ -57,6 +58,7 @@ type Draft = {
   targetLang: string;
   translationMode: TranslationMode;
   summaryPosition: SummaryPosition;
+  summaryFontSizePx: number;
   autoRecoverContentScript: boolean;
   copyIncludeTitle: boolean;
   copyIncludeDescription: boolean;
@@ -82,6 +84,7 @@ function draftFromSettings(settings: ExtensionSettings): Draft {
     targetLang: settings.targetLang,
     translationMode: settings.translationMode,
     summaryPosition: settings.summaryPosition,
+    summaryFontSizePx: settings.summaryFontSizePx,
     autoRecoverContentScript: settings.autoRecoverContentScript,
     copyIncludeTitle: settings.copyIncludeTitle,
     copyIncludeDescription: settings.copyIncludeDescription,
@@ -170,6 +173,7 @@ export function SettingsSection({ settings, onSave }: SettingsSectionProps) {
         targetLang: draft.targetLang,
         translationMode: draft.translationMode,
         summaryPosition: draft.summaryPosition,
+        summaryFontSizePx: draft.summaryFontSizePx,
         autoRecoverContentScript: draft.autoRecoverContentScript,
         copyIncludeTitle: draft.copyIncludeTitle,
         copyIncludeDescription: draft.copyIncludeDescription,
@@ -385,6 +389,30 @@ export function SettingsSection({ settings, onSave }: SettingsSectionProps) {
             </Select>
             <p className="text-xs text-muted-foreground">
               {intl.formatMessage({ id: 'options.summaryPositionHint' })}
+            </p>
+          </div>
+
+          <div className="grid gap-2">
+            <Label htmlFor="summary-font-size">
+              {intl.formatMessage({ id: 'options.summaryFontSize' })}
+            </Label>
+            <Select
+              value={String(draft.summaryFontSizePx)}
+              onValueChange={(value) => patchDraft({ summaryFontSizePx: Number(value) })}
+            >
+              <SelectTrigger id="summary-font-size" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {SUMMARY_FONT_SIZE_OPTIONS_PX.map((size) => (
+                  <SelectItem key={size} value={String(size)}>
+                    {`${size} px`}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-muted-foreground">
+              {intl.formatMessage({ id: 'options.summaryFontSizeHint' })}
             </p>
           </div>
 

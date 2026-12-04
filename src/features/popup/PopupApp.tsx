@@ -29,13 +29,22 @@ export function PopupApp() {
         <h2 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
           {intl.formatMessage({ id: 'popup.allPagesHeading' })}
         </h2>
-        <Button type="button" onClick={controller.translate} disabled={disabled}>
-          <Languages />
-          {intl.formatMessage({ id: 'popup.translateLabel' }, { count: controller.tabCount })}
+        <Button
+          type="button"
+          className="relative"
+          onClick={controller.translate}
+          disabled={disabled}
+        >
+          <Languages className="absolute left-3" />
+          <span>
+            {intl.formatMessage({ id: 'popup.translateLabel' }, { count: controller.tabCount })}
+          </span>
         </Button>
-        <Button type="button" variant="outline" onClick={controller.restore}>
-          <RotateCcw />
-          {intl.formatMessage({ id: 'popup.restoreLabel' }, { count: controller.tabCount })}
+        <Button type="button" className="relative" variant="outline" onClick={controller.restore}>
+          <RotateCcw className="absolute left-3" />
+          <span>
+            {intl.formatMessage({ id: 'popup.restoreLabel' }, { count: controller.tabCount })}
+          </span>
         </Button>
       </div>
 
@@ -45,21 +54,31 @@ export function PopupApp() {
         </h2>
         <Button
           type="button"
+          className="relative"
           variant="secondary"
           onClick={controller.summarize}
           disabled={disabled || controller.busy === 'summarize'}
         >
-          {controller.busy === 'summarize' ? <Spinner /> : <Sparkles />}
-          {intl.formatMessage({ id: 'popup.summarizeButton' }, { count: controller.tabCount })}
+          {controller.busy === 'summarize'
+            ? <Spinner className="absolute left-3" />
+            : <Sparkles className="absolute left-3" />}
+          <span>
+            {intl.formatMessage({ id: 'popup.summarizeButton' }, { count: controller.tabCount })}
+          </span>
         </Button>
         <Button
           type="button"
+          className="relative"
           variant="secondary"
           onClick={controller.copyInfo}
           disabled={disabled || controller.busy === 'copy'}
         >
-          {controller.busy === 'copy' ? <Spinner /> : <Copy />}
-          {intl.formatMessage({ id: 'popup.copyButton' }, { count: controller.tabCount })}
+          {controller.busy === 'copy'
+            ? <Spinner className="absolute left-3" />
+            : <Copy className="absolute left-3" />}
+          <span>
+            {intl.formatMessage({ id: 'popup.copyButton' }, { count: controller.tabCount })}
+          </span>
         </Button>
       </div>
 

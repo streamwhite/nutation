@@ -3,7 +3,6 @@ import { IntlProvider } from 'react-intl';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   formatSummaryParagraphs,
-  resolveSummaryFontPx,
   SummaryOverlay,
 } from '@/features/summarize/overlay';
 import { DEFAULT_LOCALE, getMessages } from '@/i18n';
@@ -68,18 +67,6 @@ describe('formatSummaryParagraphs', () => {
 
   it('falls back to a single paragraph', () => {
     expect(formatSummaryParagraphs('  Single block  ')).toEqual(['Single block']);
-  });
-});
-
-describe('resolveSummaryFontPx', () => {
-  it('falls back when unset or invalid', () => {
-    expect(resolveSummaryFontPx(undefined)).toBe(16);
-    expect(resolveSummaryFontPx('abc')).toBe(16);
-  });
-
-  it('clamps to the allowed range', () => {
-    expect(resolveSummaryFontPx('4')).toBe(12);
-    expect(resolveSummaryFontPx('100')).toBe(28);
   });
 });
 

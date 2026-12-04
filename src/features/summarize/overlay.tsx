@@ -18,6 +18,11 @@ import {
 } from '@/shared/constants';
 import { loadSettings, saveSettings } from '@/shared/settings';
 import {
+  DEFAULT_SUMMARY_FONT_SIZE_PX,
+  SUMMARY_FONT_SIZE_STEP_PX,
+  resolveSummaryFontSizePx,
+} from '@/shared/summary-font-size';
+import {
   DEFAULT_SUMMARY_POSITION,
   SUMMARY_POSITIONS,
   resolveSummaryPosition,
@@ -32,6 +37,7 @@ export type SummaryOverlayOptions = {
   fromCache?: boolean;
   position?: SummaryPosition;
   uiLocale?: LocaleSetting;
+  fontSizePx?: number;
 };
 
 const POSITION_CLASSES: Record<SummaryPosition, string> = {
@@ -53,55 +59,32 @@ const POSITION_ICONS: Record<SummaryPosition, LucideIcon> = {
 };
 
 const DEFAULT_ICON_SIZE = 16;
-const BASE_FONT_PX = 16;
-const FONT_STEP_PX = 2;
-const MIN_FONT_PX = 12;
-const MAX_FONT_PX = 28;
 
-type SummaryPrefs = { fontSizePx: number };
-
-export function resolveSummaryFontPx(
-  envValue: string | undefined,
-  fallback = BASE_FONT_PX,
-): number {
-  const parsed = Number(envValue);
-  if (!envValue?.trim() || !Number.isFinite(parsed)) {
-    return fallback;
-  }
-  return Math.min(MAX_FONT_PX, Math.max(MIN_FONT_PX, Math.round(parsed)));
-}
-
-const DEFAULT_PREFS: SummaryPrefs = {
-  fontSizePx: resolveSummaryFontPx(import.meta.env.VITE_DEFAULT_SUMMARY_FONT_PX),
-};
-
-function loadSummaryPrefs(storage: Storage | null = globalThis.localStorage): SummaryPrefs {
+function loadSummaryFontPx(storage: Storage | null = globalThis.localStorage): number | null {
   if (!storage) {
-    return DEFAULT_PREFS;
+    return null;
   }
   try {
     const raw = storage.getItem(SUMMARIZE_PREFS_STORAGE_KEY);
     if (!raw) {
-      return DEFAULT_PREFS;
+      return null;
     }
-    const parsed = JSON.parse(raw) as Partial<SummaryPrefs>;
-    const fontSizePx = Number(parsed.fontSizePx);
-    return {
-      fontSizePx: Number.isFinite(fontSizePx)
-        ? Math.min(MAX_FONT_PX, Math.max(MIN_FONT_PX, fontSizePx))
-        : DEFAULT_PREFS.fontSizePx,
-    };
+    const parsed = JSON.parse(raw) as { fontSizePx?: unknown };
+    if (typeof parsed.fontSizePx !== 'number' || !Number.isFinite(parsed.fontSizePx)) {
+      return null;
+    }
+    return resolveSummaryFontSizePx(parsed.fontSizePx);
   } catch {
-    return DEFAULT_PREFS;
+    return null;
   }
 }
 
-function saveSummaryPrefs(
-  prefs: SummaryPrefs,
+function saveSummaryFontPx(
+  fontSizePx: number,
   storage: Storage | null = globalThis.localStorage,
 ): void {
   try {
-    storage?.setItem(SUMMARIZE_PREFS_STORAGE_KEY, JSON.stringify(prefs));
+    storage?.setItem(SUMMARIZE_PREFS_STORAGE_KEY, JSON.stringify({ fontSizePx }));
   } catch {
     // Ignore storage failures (quota, privacy mode).
   }
@@ -186,9 +169,9 @@ export function SummaryOverlay({
   };
 
   const changeFontSize = (delta: number) => {
-    const next = Math.min(MAX_FONT_PX, Math.max(MIN_FONT_PX, fontSizePx + delta));
+    const next = resolveSummaryFontSizePx(fontSizePx + delta);
     setFontSizePx(next);
-    saveSummaryPrefs({ fontSizePx: next });
+    saveSummaryFontPx(next);
   };
 
   const copySummary = () => {
@@ -236,12 +219,12 @@ export function SummaryOverlay({
             <IconAction
               label={t('overlay.fontSmaller')}
               icon={Minus}
-              onClick={() => changeFontSize(-FONT_STEP_PX)}
+              onClick={() => changeFontSize(-SUMMARY_FONT_SIZE_STEP_PX)}
             />
             <IconAction
               label={t('overlay.fontLarger')}
               icon={Plus}
-              onClick={() => changeFontSize(FONT_STEP_PX)}
+              onClick={() => changeFontSize(SUMMARY_FONT_SIZE_STEP_PX)}
             />
             <IconAction label={t('overlay.close')} icon={X} onClick={onClose} />
           </div>
@@ -288,8 +271,10 @@ export function showSummaryOverlay(
   removeExistingOverlay(doc);
 
   const locale: Locale = resolveUiLocale(options.uiLocale);
-  const prefs = loadSummaryPrefs();
   const position = resolveSummaryPosition(options.position ?? DEFAULT_SUMMARY_POSITION);
+  const storedFontPx = loadSummaryFontPx();
+  const initialFontSizePx = storedFontPx
+    ?? resolveSummaryFontSizePx(options.fontSizePx, DEFAULT_SUMMARY_FONT_SIZE_PX);
 
   const host = doc.createElement('div');
   host.id = SUMMARIZE_OVERLAY_ROOT_ID;
@@ -321,7 +306,7 @@ export function showSummaryOverlay(
         isListingFeed={options.isListingFeed}
         fromCache={Boolean(options.fromCache)}
         initialPosition={position}
-        initialFontSizePx={prefs.fontSizePx}
+        initialFontSizePx={initialFontSizePx}
         onClose={() => {
           root.unmount();
           if (activeRoot === root) {

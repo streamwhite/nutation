@@ -25,6 +25,7 @@ import {
   type TranslationMode,
 } from '@/shared/translation-mode';
 import { resolveUiFontSizePx } from '@/shared/ui-font-size';
+import { resolveSummaryFontSizePx } from '@/shared/summary-font-size';
 
 export type ExtensionSettings = {
   provider: ProviderId;
@@ -38,6 +39,7 @@ export type ExtensionSettings = {
   translateOnOpen: boolean;
   translateOnOpenRules: TranslateOnOpenRule[];
   summaryPosition: SummaryPosition;
+  summaryFontSizePx: number;
   cacheMaxEntries: number;
   copyIncludeTitle: boolean;
   copyIncludeDescription: boolean;
@@ -66,6 +68,9 @@ export function getDefaultSettings(): ExtensionSettings {
     translateOnOpenRules: [],
     summaryPosition: resolveSummaryPosition(
       import.meta.env.VITE_DEFAULT_SUMMARY_POSITION,
+    ),
+    summaryFontSizePx: resolveSummaryFontSizePx(
+      import.meta.env.VITE_DEFAULT_SUMMARY_FONT_PX,
     ),
     cacheMaxEntries: resolveCacheMaxEntries(
       import.meta.env.VITE_DEFAULT_CACHE_MAX_ENTRIES,
@@ -128,6 +133,10 @@ export function parseSettings(raw: unknown): ExtensionSettings {
     translateOnOpenRules: parseTranslateOnOpenRules(value.translateOnOpenRules),
     summaryPosition: resolveSummaryPosition(
       value.summaryPosition ?? defaults.summaryPosition,
+    ),
+    summaryFontSizePx: resolveSummaryFontSizePx(
+      value.summaryFontSizePx,
+      defaults.summaryFontSizePx,
     ),
     cacheMaxEntries: resolveCacheMaxEntries(value.cacheMaxEntries, defaults.cacheMaxEntries),
     copyIncludeTitle: value.copyIncludeTitle !== false,

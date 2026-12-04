@@ -16,7 +16,7 @@ Nutation is a browser extension for translating web pages. It supports multiple 
 - **Summarize pages**: get a quick summary of the current page.
 - **Copy page info**: copy the translated title and description, plus the page link, for notes or other uses.
 - **Translate sites on open**: set URL rules for sites you want translated automatically.
-- **Adjust the settings**: choose the provider, model, target language, translation mode, summary position, cache size and auto-translate rules.
+- **Adjust the settings**: choose the provider, model, target language, translation mode, summary position and font size, cache size and auto-translate rules.
 - **Keep the original page experience**: Nutation replaces text in place without changing the site's layout or source files.
 
 ## Quick start

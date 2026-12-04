@@ -46,6 +46,7 @@ export async function summarizeCurrentPage(
       fromCache: response.fromCache,
       position: settings.summaryPosition,
       uiLocale: settings.uiLocale,
+      fontSizePx: settings.summaryFontSizePx,
     });
 
     return {

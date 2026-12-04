@@ -45,6 +45,7 @@ const settings: ExtensionSettings = {
   translateOnOpen: true,
   translateOnOpenRules: [],
   summaryPosition: 'right',
+  summaryFontSizePx: 16,
   cacheMaxEntries: 1_000,
   copyIncludeTitle: true,
   copyIncludeDescription: true,

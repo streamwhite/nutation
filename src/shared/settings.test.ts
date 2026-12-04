@@ -141,6 +141,14 @@ describe('parseSettings', () => {
     expect(parseSettings({ summaryPosition: 'top' }).summaryPosition).toBe('right');
   });
 
+  it('clamps the summary font size', () => {
+    expect(getDefaultSettings().summaryFontSizePx).toBe(16);
+    expect(parseSettings({}).summaryFontSizePx).toBe(16);
+    expect(parseSettings({ summaryFontSizePx: 20 }).summaryFontSizePx).toBe(20);
+    expect(parseSettings({ summaryFontSizePx: 999 }).summaryFontSizePx).toBe(28);
+    expect(parseSettings({ summaryFontSizePx: 'nope' }).summaryFontSizePx).toBe(16);
+  });
+
   it('defaults copy include link to enabled', () => {
     expect(getDefaultSettings().copyIncludeLink).toBe(true);
     expect(parseSettings({}).copyIncludeLink).toBe(true);

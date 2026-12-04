@@ -89,6 +89,8 @@
   "options.translationMode.progressive.note": "Translates near-viewport text first with small batches. Best when you want visible text to update as soon as possible. Uses more API requests overall and probably cost you more money.",
   "options.summaryPosition": "Summary panel position",
   "options.summaryPositionHint": "Where the AI summary panel opens. You can still cycle positions from the panel itself.",
+  "options.summaryFontSize": "Summary font size",
+  "options.summaryFontSizeHint": "Default text size for the AI summary panel. You can still adjust it from the panel itself.",
   "options.summaryPosition.right": "Right",
   "options.summaryPosition.center": "Center",
   "options.summaryPosition.left": "Left",
