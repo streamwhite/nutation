@@ -24,6 +24,7 @@ import {
   resolveTranslationMode,
   type TranslationMode,
 } from '@/shared/translation-mode';
+import { resolveUiFontSizePx } from '@/shared/ui-font-size';
 
 export type ExtensionSettings = {
   provider: ProviderId;
@@ -43,6 +44,7 @@ export type ExtensionSettings = {
   copyIncludeLink: boolean;
   copySeparator: string;
   uiLocale: LocaleSetting;
+  uiFontSizePx: number;
 };
 
 export function getDefaultSettings(): ExtensionSettings {
@@ -74,6 +76,7 @@ export function getDefaultSettings(): ExtensionSettings {
     copyIncludeLink: true,
     copySeparator: PAGE_INFO_SEPARATOR,
     uiLocale: resolveLocaleSetting(import.meta.env.VITE_DEFAULT_UI_LOCALE),
+    uiFontSizePx: resolveUiFontSizePx(import.meta.env.VITE_DEFAULT_UI_FONT_PX),
   };
 }
 
@@ -134,6 +137,10 @@ export function parseSettings(raw: unknown): ExtensionSettings {
       ? value.copySeparator
       : defaults.copySeparator,
     uiLocale: resolveLocaleSetting(value.uiLocale),
+    uiFontSizePx: resolveUiFontSizePx(
+      value.uiFontSizePx,
+      defaults.uiFontSizePx,
+    ),
   };
 }
 

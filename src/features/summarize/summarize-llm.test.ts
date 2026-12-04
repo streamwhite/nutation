@@ -49,6 +49,7 @@ const settings: ExtensionSettings = {
   copyIncludeLink: true,
   copySeparator: ':',
   uiLocale: 'auto',
+  uiFontSizePx: 16,
 };
 
 const pageUrl = 'https://example.com/article/cache-test';

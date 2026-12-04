@@ -45,6 +45,7 @@ describe('saveSettings', () => {
       copyIncludeLink: true,
       copySeparator: ':',
       uiLocale: 'auto',
+      uiFontSizePx: 16,
     });
 
     expect(saved.baseUrl).toBe('https://openrouter.ai/api/v1');
@@ -99,6 +100,7 @@ describe('loadSettings model normalization', () => {
       copyIncludeLink: true,
       copySeparator: ':',
       uiLocale: 'auto',
+      uiFontSizePx: 16,
     });
 
     expect(saved.model).toBe('gemini-3.1-flash-lite');

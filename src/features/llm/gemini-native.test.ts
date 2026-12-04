@@ -21,6 +21,7 @@ const settings: ExtensionSettings = {
   copyIncludeLink: true,
   copySeparator: ':',
   uiLocale: 'auto',
+  uiFontSizePx: 16,
 };
 
 describe('translateBatchWithGeminiNative', () => {

@@ -10,6 +10,7 @@ import {
   sendMessageToAllFrames,
 } from '@/features/content-script/frame-messaging';
 import {
+  actionErrorText,
   contentScriptUnavailableMessage,
   formatStatusMessage,
   noTranslatableTabsMessage,
@@ -19,11 +20,14 @@ import {
   startedTabsMessage,
 } from '@/features/popup/popup-messages';
 import {
+  joinPageInfoTexts,
   normalizePopupTabs,
   partitionTranslatableTabs,
   summarizeMultiTabResults,
+  toMultiTabResult,
   type MultiTabResult,
   type PopupTab,
+  type TabOutcome,
 } from '@/features/popup/selected-tabs';
 import { hasApiKey } from '@/shared/api-key';
 import { MESSAGE_TYPES, POPUP_STATUS_POLL_MS } from '@/shared/constants';
@@ -163,6 +167,23 @@ async function sendToTab<T>(
   }
 }
 
+async function sendToTabs<T>(
+  intl: ReturnType<typeof useIntl>,
+  tabs: PopupTab[],
+  autoRecover: boolean,
+  message: ContentScriptMessage,
+  onProgress: (message: StatusMessage) => void,
+): Promise<TabOutcome<T>[]> {
+  return Promise.all(tabs.map(async (tab) => {
+    try {
+      const value = await sendToTab<T>(intl, tab.id, message, autoRecover, onProgress);
+      return { ok: true as const, tabId: tab.id, value };
+    } catch (error) {
+      return { ok: false as const, tabId: tab.id, error: errorMessage(error) };
+    }
+  }));
+}
+
 async function runOnTabs(
   intl: ReturnType<typeof useIntl>,
   tabs: PopupTab[],
@@ -170,14 +191,18 @@ async function runOnTabs(
   message: ContentScriptMessage,
   onProgress: (message: StatusMessage) => void,
 ): Promise<MultiTabResult[]> {
-  return Promise.all(tabs.map(async (tab) => {
-    try {
-      await sendToTab<TabStatus>(intl, tab.id, message, autoRecover, onProgress);
-      return { ok: true as const, tabId: tab.id };
-    } catch (error) {
-      return { ok: false as const, tabId: tab.id, error: errorMessage(error) };
-    }
-  }));
+  const outcomes = await sendToTabs<TabStatus>(
+    intl,
+    tabs,
+    autoRecover,
+    message,
+    onProgress,
+  );
+  return outcomes.map((outcome) => (
+    outcome.ok
+      ? { ok: true as const, tabId: outcome.tabId }
+      : { ok: false as const, tabId: outcome.tabId, error: outcome.error }
+  ));
 }
 
 function warmProvider(settings: ExtensionSettings): void {
@@ -402,9 +427,9 @@ export function usePopupController(): PopupController {
     }
 
     const selected = await querySelectedTabs();
+    setTabCount(Math.max(1, selected.length));
     const { translatable, restricted } = partitionTranslatableTabs(selected);
-    const tab = translatable[0];
-    if (!tab) {
+    if (translatable.length === 0) {
       showIdle();
       setError(noTranslatableTabsMessage(intl, restricted.length));
       return;
@@ -412,21 +437,48 @@ export function usePopupController(): PopupController {
 
     warmProvider(settings);
     setBusy('summarize');
-    setStatusMessage({ id: 'popup.summarizeStarting' });
+    setStatusMessage(translatable.length > 1
+      ? { id: 'popup.summarizeStartingTabs', values: { count: translatable.length } }
+      : { id: 'popup.summarizeStarting' });
 
     try {
-      const result = await sendToTab<SummarizePageResponse>(intl, tab.id, {
-        type: MESSAGE_TYPES.SUMMARIZE_PAGE,
-        targetLang: settings.targetLang,
-      }, settings.autoRecoverContentScript, setStatusMessage);
-      if (!result.ok) {
-        setError(result.error);
-        showIdle();
+      const outcomes = await sendToTabs<SummarizePageResponse>(
+        intl,
+        translatable,
+        settings.autoRecoverContentScript,
+        {
+          type: MESSAGE_TYPES.SUMMARIZE_PAGE,
+          targetLang: settings.targetLang,
+        },
+        setStatusMessage,
+      );
+      const summary = summarizeMultiTabResults(outcomes.map(toMultiTabResult));
+
+      if (summary.started > 0) {
+        const fromCache = summary.started === 1
+          && outcomes.some((outcome) => (
+            outcome.ok && outcome.value.ok && outcome.value.fromCache
+          ));
+        setStatusMessage(summary.started > 1
+          ? { id: 'popup.summarizeDoneTabs', values: { count: summary.started } }
+          : { id: fromCache ? 'popup.summarizeDoneFromCache' : 'popup.summarizeDone' });
+      }
+      if (summary.failed > 0) {
+        if (summary.started === 0) {
+          showIdle();
+        }
+        setError(actionErrorText(
+          intl,
+          summary,
+          translatable.length,
+          restricted.length,
+          'popup.summarizedTabs',
+        ));
         return;
       }
-      setStatusMessage({
-        id: result.fromCache ? 'popup.summarizeDoneFromCache' : 'popup.summarizeDone',
-      });
+      if (restricted.length > 0) {
+        setError(skippedRestrictedMessage(intl, restricted.length));
+      }
     } catch (failure) {
       setError(errorMessage(failure));
       showIdle();
@@ -446,9 +498,9 @@ export function usePopupController(): PopupController {
     }
 
     const selected = await querySelectedTabs();
+    setTabCount(Math.max(1, selected.length));
     const { translatable, restricted } = partitionTranslatableTabs(selected);
-    const tab = translatable[0];
-    if (!tab) {
+    if (translatable.length === 0) {
       showIdle();
       setError(noTranslatableTabsMessage(intl, restricted.length));
       return;
@@ -458,20 +510,52 @@ export function usePopupController(): PopupController {
       warmProvider(settings);
     }
     setBusy('copy');
-    setStatusMessage({ id: 'popup.copyStarting' });
+    setStatusMessage(translatable.length > 1
+      ? { id: 'popup.copyStartingTabs', values: { count: translatable.length } }
+      : { id: 'popup.copyStarting' });
 
     try {
-      const result = await sendToTab<CopyPageInfoResponse>(intl, tab.id, {
-        type: MESSAGE_TYPES.COPY_PAGE_INFO,
-        targetLang: settings.targetLang,
-      }, settings.autoRecoverContentScript, setStatusMessage);
-      if (!result.ok) {
-        setError(result.error);
-        showIdle();
+      const outcomes = await sendToTabs<CopyPageInfoResponse>(
+        intl,
+        translatable,
+        settings.autoRecoverContentScript,
+        {
+          type: MESSAGE_TYPES.COPY_PAGE_INFO,
+          targetLang: settings.targetLang,
+        },
+        setStatusMessage,
+      );
+      const summary = summarizeMultiTabResults(outcomes.map(toMultiTabResult));
+
+      if (summary.started > 0) {
+        const texts = outcomes
+          .filter((outcome): outcome is {
+            ok: true;
+            tabId: number;
+            value: Extract<CopyPageInfoResponse, { ok: true }>;
+          } => outcome.ok && outcome.value.ok)
+          .map((outcome) => outcome.value.text);
+        await navigator.clipboard.writeText(joinPageInfoTexts(texts));
+        setStatusMessage(summary.started > 1
+          ? { id: 'popup.copyDoneTabs', values: { count: summary.started } }
+          : { id: 'popup.copyDone' });
+      }
+      if (summary.failed > 0) {
+        if (summary.started === 0) {
+          showIdle();
+        }
+        setError(actionErrorText(
+          intl,
+          summary,
+          translatable.length,
+          restricted.length,
+          'popup.copiedTabs',
+        ));
         return;
       }
-      await navigator.clipboard.writeText(result.text);
-      setStatusMessage({ id: 'popup.copyDone' });
+      if (restricted.length > 0) {
+        setError(skippedRestrictedMessage(intl, restricted.length));
+      }
     } catch (failure) {
       setError(errorMessage(failure));
       showIdle();

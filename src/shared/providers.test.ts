@@ -25,6 +25,7 @@ const baseSettings: ExtensionSettings = {
   copyIncludeLink: true,
   copySeparator: ':',
   uiLocale: 'auto',
+  uiFontSizePx: 16,
 };
 
 describe('buildSamplingParams', () => {

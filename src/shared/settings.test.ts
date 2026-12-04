@@ -171,6 +171,14 @@ describe('parseSettings', () => {
     expect(parseSettings({ uiLocale: 'nope' }).uiLocale).toBe('auto');
   });
 
+  it('clamps the interface font size', () => {
+    expect(getDefaultSettings().uiFontSizePx).toBe(16);
+    expect(parseSettings({}).uiFontSizePx).toBe(16);
+    expect(parseSettings({ uiFontSizePx: 20 }).uiFontSizePx).toBe(20);
+    expect(parseSettings({ uiFontSizePx: 999 }).uiFontSizePx).toBe(24);
+    expect(parseSettings({ uiFontSizePx: 'nope' }).uiFontSizePx).toBe(16);
+  });
+
   it('parses translate on open rules', () => {
     const parsed = parseSettings({
       translateOnOpenRules: [

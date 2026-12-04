@@ -11,10 +11,12 @@ import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { usePopupController } from '@/features/popup/use-popup-controller';
+import { useUiFontSize } from '@/shared/use-ui-font-size';
 
 export function PopupApp() {
   const intl = useIntl();
   const controller = usePopupController();
+  useUiFontSize();
   const disabled = controller.apiKeyMissing;
 
   return (
@@ -48,7 +50,7 @@ export function PopupApp() {
           disabled={disabled || controller.busy === 'summarize'}
         >
           {controller.busy === 'summarize' ? <Spinner /> : <Sparkles />}
-          {intl.formatMessage({ id: 'popup.summarizeButton' })}
+          {intl.formatMessage({ id: 'popup.summarizeButton' }, { count: controller.tabCount })}
         </Button>
         <Button
           type="button"
@@ -57,7 +59,7 @@ export function PopupApp() {
           disabled={disabled || controller.busy === 'copy'}
         >
           {controller.busy === 'copy' ? <Spinner /> : <Copy />}
-          {intl.formatMessage({ id: 'popup.copyButton' })}
+          {intl.formatMessage({ id: 'popup.copyButton' }, { count: controller.tabCount })}
         </Button>
       </div>
 

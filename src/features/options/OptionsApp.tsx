@@ -6,10 +6,12 @@ import { SettingsSection } from '@/features/options/SettingsSection';
 import { TokenUsageSection } from '@/features/options/TokenUsageSection';
 import { TranslateOnOpenSection } from '@/features/options/TranslateOnOpenSection';
 import { useOptionsSettings } from '@/features/options/use-options-settings';
+import { useUiFontSize } from '@/shared/use-ui-font-size';
 
 export function OptionsApp() {
   const intl = useIntl();
   const { settings, error, save } = useOptionsSettings();
+  useUiFontSize();
 
   if (error) {
     return (

@@ -357,6 +357,7 @@ export const MESSAGE_TYPES = {
 } as const;
 
 export const PAGE_INFO_SEPARATOR = ':';
+export const PAGE_INFO_TABS_SEPARATOR = '\n\n';
 
 // Query params stripped from copied page links: utm_* plus common ad/click ids.
 export const TRACKING_QUERY_PARAM_PREFIXES = ['utm_'] as const;

@@ -1,9 +1,14 @@
 import { isRestrictedUrl } from '@/features/content-script/recover';
+import { PAGE_INFO_TABS_SEPARATOR } from '@/shared/constants';
 
 export type PopupTab = {
   id: number;
   url: string;
 };
+
+export type TabOutcome<T> =
+  | { ok: true; tabId: number; value: T }
+  | { ok: false; tabId: number; error: string };
 
 export type MultiTabResult =
   | { ok: true; tabId: number }
@@ -59,4 +64,23 @@ export function summarizeMultiTabResults(results: MultiTabResult[]): MultiTabSum
   }
 
   return { started, failed, firstError, firstFailedTabId };
+}
+
+export function toMultiTabResult<T extends { ok: boolean; error?: string }>(
+  outcome: TabOutcome<T>,
+): MultiTabResult {
+  if (!outcome.ok) {
+    return { ok: false, tabId: outcome.tabId, error: outcome.error };
+  }
+  if (!outcome.value.ok) {
+    return { ok: false, tabId: outcome.tabId, error: outcome.value.error ?? '' };
+  }
+  return { ok: true, tabId: outcome.tabId };
+}
+
+export function joinPageInfoTexts(texts: string[]): string {
+  return texts
+    .map((text) => text.trim())
+    .filter(Boolean)
+    .join(PAGE_INFO_TABS_SEPARATOR);
 }

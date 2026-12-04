@@ -46,6 +46,7 @@ import {
   TRANSLATION_MODES,
   type TranslationMode,
 } from '@/shared/translation-mode';
+import { UI_FONT_SIZE_OPTIONS_PX } from '@/shared/ui-font-size';
 
 type Draft = {
   provider: ProviderId;
@@ -62,6 +63,7 @@ type Draft = {
   copyIncludeLink: boolean;
   copySeparator: string;
   uiLocale: LocaleSetting;
+  uiFontSizePx: number;
 };
 
 const UI_LOCALE_LABEL_IDS: Record<LocaleSetting, MessageId> = {
@@ -86,6 +88,7 @@ function draftFromSettings(settings: ExtensionSettings): Draft {
     copyIncludeLink: settings.copyIncludeLink,
     copySeparator: settings.copySeparator,
     uiLocale: settings.uiLocale,
+    uiFontSizePx: settings.uiFontSizePx,
   };
 }
 
@@ -173,6 +176,7 @@ export function SettingsSection({ settings, onSave }: SettingsSectionProps) {
         copyIncludeLink: draft.copyIncludeLink,
         copySeparator: draft.copySeparator,
         uiLocale: draft.uiLocale,
+        uiFontSizePx: draft.uiFontSizePx,
       });
       setDraft((current) => ({ ...current, model: draft.model.trim() }));
       showSaved();
@@ -214,6 +218,30 @@ export function SettingsSection({ settings, onSave }: SettingsSectionProps) {
             </Select>
             <p className="text-xs text-muted-foreground">
               {intl.formatMessage({ id: 'options.uiLanguageHint' })}
+            </p>
+          </div>
+
+          <div className="grid gap-2">
+            <Label htmlFor="ui-font-size">
+              {intl.formatMessage({ id: 'options.uiFontSize' })}
+            </Label>
+            <Select
+              value={String(draft.uiFontSizePx)}
+              onValueChange={(value) => patchDraft({ uiFontSizePx: Number(value) })}
+            >
+              <SelectTrigger id="ui-font-size" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {UI_FONT_SIZE_OPTIONS_PX.map((size) => (
+                  <SelectItem key={size} value={String(size)}>
+                    {`${size} px`}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-muted-foreground">
+              {intl.formatMessage({ id: 'options.uiFontSizeHint' })}
             </p>
           </div>
 

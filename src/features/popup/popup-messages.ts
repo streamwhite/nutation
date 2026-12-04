@@ -60,3 +60,30 @@ export function restoredTabsMessage(
     { started: summary.started, total },
   );
 }
+
+type CompletedTabsMessageId = 'popup.summarizedTabs' | 'popup.copiedTabs';
+
+export function completedTabsMessage(
+  intl: IntlShape,
+  summary: MultiTabSummary,
+  total: number,
+  id: CompletedTabsMessageId,
+): string {
+  return intl.formatMessage({ id }, { started: summary.started, total });
+}
+
+export function actionErrorText(
+  intl: IntlShape,
+  summary: MultiTabSummary,
+  total: number,
+  restrictedCount: number,
+  completedId: CompletedTabsMessageId,
+): string {
+  const prefix = summary.started > 0
+    ? `${completedTabsMessage(intl, summary, total, completedId)} `
+    : '';
+  const skipped = restrictedCount > 0
+    ? ` ${skippedRestrictedMessage(intl, restrictedCount)}`
+    : '';
+  return `${prefix}${summary.firstError ?? ''}${skipped}`;
+}

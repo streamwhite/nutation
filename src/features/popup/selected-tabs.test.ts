@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  joinPageInfoTexts,
   normalizePopupTabs,
   partitionTranslatableTabs,
   summarizeMultiTabResults,
+  toMultiTabResult,
 } from '@/features/popup/selected-tabs';
 
 describe('normalizePopupTabs', () => {
@@ -41,5 +43,32 @@ describe('summarizeMultiTabResults', () => {
     expect(summary.failed).toBe(1);
     expect(summary.firstError).toBe('Content script unavailable');
     expect(summary.firstFailedTabId).toBe(2);
+  });
+});
+
+describe('toMultiTabResult', () => {
+  it('treats a content-script failure response as a failed tab', () => {
+    expect(toMultiTabResult({
+      ok: true,
+      tabId: 7,
+      value: { ok: false, error: 'Top frame only' },
+    })).toEqual({ ok: false, tabId: 7, error: 'Top frame only' });
+  });
+
+  it('keeps successful responses as started tabs', () => {
+    expect(toMultiTabResult({ ok: true, tabId: 7, value: { ok: true } }))
+      .toEqual({ ok: true, tabId: 7 });
+  });
+
+  it('passes transport errors through', () => {
+    expect(toMultiTabResult({ ok: false, tabId: 7, error: 'No frames' }))
+      .toEqual({ ok: false, tabId: 7, error: 'No frames' });
+  });
+});
+
+describe('joinPageInfoTexts', () => {
+  it('joins non-empty page info blocks with a blank line', () => {
+    expect(joinPageInfoTexts([' Title: link ', '', 'Other page']))
+      .toBe('Title: link\n\nOther page');
   });
 });
