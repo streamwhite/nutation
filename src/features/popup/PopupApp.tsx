@@ -31,16 +31,25 @@ export function PopupApp() {
         </h2>
         <Button
           type="button"
-          className="w-full"
+          className="relative h-auto min-h-9 w-full whitespace-normal px-8 py-2"
           onClick={controller.translate}
           disabled={disabled}
         >
-          <Languages />
-          {intl.formatMessage({ id: 'popup.translateLabel' }, { count: controller.tabCount })}
+          <Languages className="absolute left-3 top-1/2 -translate-y-1/2" />
+          <span className="text-center">
+            {intl.formatMessage({ id: 'popup.translateLabel' }, { count: controller.tabCount })}
+          </span>
         </Button>
-        <Button type="button" className="w-full" variant="outline" onClick={controller.restore}>
-          <RotateCcw />
-          {intl.formatMessage({ id: 'popup.restoreLabel' }, { count: controller.tabCount })}
+        <Button
+          type="button"
+          className="relative h-auto min-h-9 w-full whitespace-normal px-8 py-2"
+          variant="outline"
+          onClick={controller.restore}
+        >
+          <RotateCcw className="absolute left-3 top-1/2 -translate-y-1/2" />
+          <span className="text-center">
+            {intl.formatMessage({ id: 'popup.restoreLabel' }, { count: controller.tabCount })}
+          </span>
         </Button>
       </div>
 
@@ -50,23 +59,31 @@ export function PopupApp() {
         </h2>
         <Button
           type="button"
-          className="w-full"
+          className="relative h-auto min-h-9 w-full whitespace-normal px-8 py-2"
           variant="secondary"
           onClick={controller.summarize}
           disabled={disabled || controller.busy === 'summarize'}
         >
-          {controller.busy === 'summarize' ? <Spinner /> : <Sparkles />}
-          {intl.formatMessage({ id: 'popup.summarizeButton' }, { count: controller.tabCount })}
+          {controller.busy === 'summarize'
+            ? <Spinner className="absolute left-3 top-1/2 -translate-y-1/2" />
+            : <Sparkles className="absolute left-3 top-1/2 -translate-y-1/2" />}
+          <span className="text-center">
+            {intl.formatMessage({ id: 'popup.summarizeButton' }, { count: controller.tabCount })}
+          </span>
         </Button>
         <Button
           type="button"
-          className="w-full"
+          className="relative h-auto min-h-9 w-full whitespace-normal px-8 py-2"
           variant="secondary"
           onClick={controller.copyInfo}
           disabled={disabled || controller.busy === 'copy'}
         >
-          {controller.busy === 'copy' ? <Spinner /> : <Copy />}
-          {intl.formatMessage({ id: 'popup.copyButton' }, { count: controller.tabCount })}
+          {controller.busy === 'copy'
+            ? <Spinner className="absolute left-3 top-1/2 -translate-y-1/2" />
+            : <Copy className="absolute left-3 top-1/2 -translate-y-1/2" />}
+          <span className="text-center">
+            {intl.formatMessage({ id: 'popup.copyButton' }, { count: controller.tabCount })}
+          </span>
         </Button>
       </div>
 
