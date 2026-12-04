@@ -31,21 +31,16 @@ export function PopupApp() {
         </h2>
         <Button
           type="button"
+          className="w-full"
           onClick={controller.translate}
           disabled={disabled}
         >
           <Languages />
-          <span className="flex-1 text-center">
-            {intl.formatMessage({ id: 'popup.translateLabel' }, { count: controller.tabCount })}
-          </span>
-          <span aria-hidden="true" className="size-4" />
+          {intl.formatMessage({ id: 'popup.translateLabel' }, { count: controller.tabCount })}
         </Button>
-        <Button type="button" variant="outline" onClick={controller.restore}>
+        <Button type="button" className="w-full" variant="outline" onClick={controller.restore}>
           <RotateCcw />
-          <span className="flex-1 text-center">
-            {intl.formatMessage({ id: 'popup.restoreLabel' }, { count: controller.tabCount })}
-          </span>
-          <span aria-hidden="true" className="size-4" />
+          {intl.formatMessage({ id: 'popup.restoreLabel' }, { count: controller.tabCount })}
         </Button>
       </div>
 
@@ -55,27 +50,23 @@ export function PopupApp() {
         </h2>
         <Button
           type="button"
+          className="w-full"
           variant="secondary"
           onClick={controller.summarize}
           disabled={disabled || controller.busy === 'summarize'}
         >
           {controller.busy === 'summarize' ? <Spinner /> : <Sparkles />}
-          <span className="flex-1 text-center">
-            {intl.formatMessage({ id: 'popup.summarizeButton' }, { count: controller.tabCount })}
-          </span>
-          <span aria-hidden="true" className="size-4" />
+          {intl.formatMessage({ id: 'popup.summarizeButton' }, { count: controller.tabCount })}
         </Button>
         <Button
           type="button"
+          className="w-full"
           variant="secondary"
           onClick={controller.copyInfo}
           disabled={disabled || controller.busy === 'copy'}
         >
           {controller.busy === 'copy' ? <Spinner /> : <Copy />}
-          <span className="flex-1 text-center">
-            {intl.formatMessage({ id: 'popup.copyButton' }, { count: controller.tabCount })}
-          </span>
-          <span aria-hidden="true" className="size-4" />
+          {intl.formatMessage({ id: 'popup.copyButton' }, { count: controller.tabCount })}
         </Button>
       </div>
 
